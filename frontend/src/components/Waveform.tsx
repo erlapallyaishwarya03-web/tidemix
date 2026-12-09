@@ -1,0 +1,1 @@
+export default function Waveform({seed=1}:{seed?:number}){return <div className="waveform" aria-label="Waveform preview">{Array.from({length:64},(_,i)=><i key={i} style={{height:`${12+Math.abs(Math.sin((i+seed)*1.73)*Math.cos(i*.29))*75}%`}}/>)}</div>}
