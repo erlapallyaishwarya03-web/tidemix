@@ -1,11 +1,76 @@
 import{useMemo,useState}from'react';import{AnimatePresence,motion}from'framer-motion';import{Waves,UploadCloud,SlidersHorizontal,AudioWaveform,Play,Pause,Download,Link as LinkIcon,Plus,ArrowRight,RefreshCw,Volume2,ShieldCheck,Menu, X}from'lucide-react';
 import Ocean from'./components/Ocean';import TrackCard from'./components/TrackCard';import StemRow from'./components/StemRow';import Waveform from'./components/Waveform';import{engine}from'./lib/audio';import{makeStems, type Track, type Stem}from'./lib/types';
+import { uploadTrack } from './lib/api';
 const demoUrls=['https://cdn.pixabay.com/download/audio/2022/10/25/audio_946d0c4b1f.mp3?filename=lofi-study-112191.mp3','https://cdn.pixabay.com/download/audio/2022/03/15/audio_c8c8a73467.mp3?filename=ambient-piano-amp-strings-10711.mp3'];
 const colors=['#31d7d1','#588dff','#9b8cff','#50c9ff','#ffa9da','#ffd16c'];
 type Page='import'|'editor'|'final';
 export default function App(){const[page,setPage]=useState<Page>('import');const[tracks,setTracks]=useState<Track[]>([]);const[playing,setPlaying]=useState(false);const[reduced,setReduced]=useState(false);const[url,setUrl]=useState('');const[busy,setBusy]=useState(false);const[style,setStyle]=useState('Smooth blend');const[master,setMaster]=useState(.9);const[notice,setNotice]=useState('');const[mobile,setMobile]=useState(false);
  const updateTrack=(id:string,fn:(t:Track)=>Track)=>setTracks(ts=>ts.map(t=>t.id===id?fn(t):t));
- const addFile=async(file:File)=>{if(!file.type.startsWith('audio/')&&!/\.(mp3|wav|flac|m4a|aac|ogg)$/i.test(file.name)){setNotice('That file is not a supported audio format.');return;}const u=URL.createObjectURL(file);const t:Track={id:crypto.randomUUID(),title:file.name.replace(/\.[^.]+$/,''),duration:0,url:u,file,bpm:120,key:'C major',progress:12,status:'Analyzing locally',stems:makeStems(),color:colors[tracks.length%colors.length]};setTracks(v=>[...v,t]);const a=new Audio(u);a.onloadedmetadata=()=>updateTrack(t.id,x=>({...x,duration:a.duration,progress:100,status:'Demo analysis ready'}));a.onerror=()=>updateTrack(t.id,x=>({...x,progress:100,status:'Loaded · analysis unavailable'}));};
+
+const addFile = async (file: File) => {
+  if (
+    !file.type.startsWith('audio/') &&
+    !/\.(mp3|wav|flac|m4a|aac|ogg)$/i.test(file.name)
+  ) {
+    setNotice('That file is not a supported audio format.');
+    return;
+  }
+
+  const u = URL.createObjectURL(file);
+
+  const t: Track = {
+    id: crypto.randomUUID(),
+    title: file.name.replace(/\.[^.]+$/, ''),
+    duration: 0,
+    url: u,
+    file,
+    bpm: 120,
+    key: 'C major',
+    progress: 12,
+    status: 'Uploading to backend',
+    stems: makeStems(),
+    color: colors[tracks.length % colors.length]
+  };
+
+  setTracks(v => [...v, t]);
+
+  const a = new Audio(u);
+
+  a.onloadedmetadata = () =>
+    updateTrack(t.id, x => ({
+      ...x,
+      duration: a.duration,
+      progress: 100
+    }));
+
+  a.onerror = () =>
+    updateTrack(t.id, x => ({
+      ...x,
+      progress: 100
+    }));
+
+  try {
+    await uploadTrack(file);
+
+    updateTrack(t.id, x => ({
+      ...x,
+      status: 'Uploaded to backend'
+    }));
+
+    setNotice(`${file.name} uploaded successfully.`);
+  } catch (error) {
+    updateTrack(t.id, x => ({
+      ...x,
+      status: 'Local playback only - upload failed'
+    }));
+
+    setNotice(
+      error instanceof Error
+        ? error.message
+        : 'Backend upload failed.'
+    );
+  }
+};                              
  const addUrl=async()=>{if(!url.trim())return;try{const r=await fetch(url.trim(),{method:'HEAD',mode:'cors'});const type=r.headers.get('content-type')||'';if(!r.ok||(!type.startsWith('audio/')&&!/\.(mp3|wav|flac|m4a)(\?|$)/i.test(url))){setNotice('Unsupported link. Use a direct audio-file URL with public CORS access; streaming and playlist links are not supported.');return;}const t:Track={id:crypto.randomUUID(),title:url.split('/').pop()?.split('?')[0]||'Remote audio',duration:0,url:url.trim(),bpm:120,key:'C major',progress:100,status:'URL imported · demo analysis',stems:makeStems(),color:colors[tracks.length%colors.length]};setTracks(v=>[...v,t]);setUrl('');setNotice('Direct audio URL added.');}catch{setNotice('Could not access this URL. The host may block browser access (CORS) or the link may not be a direct audio file.');}};
  const loadDemo=()=>{const demo:Track[]=demoUrls.map((u,i)=>({id:'demo-'+i,title:i?'Blue Horizon — ambient session':'Tidal Motion — chill groove',duration:0,url:u,bpm:i?96:98,key:i?'A minor':'C major',progress:100,status:'Demo analysis ready',stems:makeStems(),color:colors[i]}));setTracks(demo);setNotice('Demo set loaded. Audio availability depends on the sample host.');};
  const togglePlay=async()=>{if(playing){engine.stop();setPlaying(false);return;}try{for(const t of tracks)await engine.load(t);await engine.play(tracks);tracks.forEach(t=>engine.setTrackGain(t.id,t.stems.some(s=>s.muted)?0:1));engine.setMaster(master);setPlaying(true);}catch(e){setNotice('Playback could not start. Check the audio URL or try a local file.');}};
