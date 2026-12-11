@@ -11,7 +11,16 @@ BASE = Path(__file__).resolve().parent.parent
 DATA = BASE / "data"
 DATA.mkdir(exist_ok=True)
 app = FastAPI(title="TideMix API", version="0.1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "https://tidemix.vercel.app"
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
 ALLOWED = {".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg"}
 class URLRequest(BaseModel):
     url: HttpUrl
